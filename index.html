@@ -85,6 +85,23 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
 .lbrow{display:flex;gap:8px;align-items:center;background:var(--soft);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700}
 .lbrow .nm{flex:1}
 #game-box .qtext{font-size:18px;font-weight:800;margin:2px 0 8px}
+
+.opts{display:flex;flex-direction:column;gap:9px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;text-align:right;background:#fff;border:2px solid var(--line);border-radius:14px;padding:12px 14px;font:inherit;font-size:16px;font-weight:700;min-height:52px;color:var(--ink);cursor:pointer;touch-action:manipulation}
+.opt .idx{flex:none;width:26px;height:26px;border-radius:9px;background:var(--soft);color:var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800}
+.opt.good{border-color:var(--teal);background:#e8f7f1}
+.opt.good .idx{background:var(--teal);color:#fff}
+.opt.bad{border-color:var(--red);background:#fdeceb}
+.opt.bad .idx{background:var(--red);color:#fff}
+.opt.dim{opacity:.5}
+.opt[disabled]{cursor:default}
+.qtext{font-size:18px;font-weight:800;margin:4px 0 8px}
+.timer{height:10px;background:#ece5d8;border-radius:99px;overflow:hidden;margin-top:10px}
+.timer .bar{height:100%;width:100%;background:linear-gradient(270deg,#0e7c6b,#3fbf9b);border-radius:99px}
+.pcard{margin-top:10px;background:linear-gradient(165deg,#fff6e4,#fff);border:2px dashed #f0c877;border-radius:16px;padding:14px}
+.pcard .lbl{font-size:12px;font-weight:800;color:#8a5a00;margin:0 0 4px}
+.pcard .who{font-size:14px;font-weight:800;color:var(--red);margin:0}
+.pcard .txt{font-size:16px;font-weight:800;margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -327,7 +344,14 @@ function joinRoom(code,create){
   }).then(function(room){
     if(!room)return;
     S.code=code;S.room=room;
-    var p={name:name,joinedAt:now(),score:0,online:true,lastSeen:now()};
+    var prev=(room.players&&room.players[S.pid])||{};
+    var p={name:name,
+           joinedAt:prev.joinedAt||Math.round(now()),
+           score:prev.score||0,
+           alive:prev.alive!==false,
+           punish:prev.punish||"",
+           online:true,
+           lastSeen:Math.round(now())};
     return fbPut(path+"/players/"+S.pid,p).then(function(){
       history.replaceState(null,"",location.pathname+"?r="+code+(TABM?("&t="+TABM[1]):""));
       enterRoom();
