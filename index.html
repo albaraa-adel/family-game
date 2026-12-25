@@ -1034,6 +1034,34 @@ $("in-name").value=myName();
 var urlCode=(location.search.match(/[?&]r=([A-Za-z0-9]{4})/)||[])[1];
 if(urlCode)$("in-code").value=urlCode.toUpperCase();
 
+/* ---------- demo mode (screenshots/testing, no network) ---------- */
+var DEMO=(location.search.match(/[?&]demo=([a-z]+)/)||[])[1];
+if(DEMO){
+  S.code="DEMO";S.pid="p1";S.name="براء";S.tok="demo";S.offset=0;
+  var t0=Math.round(Date.now());
+  var players={p1:{name:"براء",score:18,alive:true,joinedAt:t0-5000,lastSeen:t0,online:true},
+               p2:{name:"سارة",score:12,alive:true,joinedAt:t0-4000,lastSeen:t0,online:true},
+               p3:{name:"محمود",score:9,alive:false,joinedAt:t0-3000,lastSeen:t0,online:true},
+               p4:{name:"نور",score:4,alive:true,joinedAt:t0-2000,lastSeen:t0,online:true}};
+  var meta={mode:"mafia",phase:"night",phaseStart:t0-8000,round:2,nightDur:45,dayDur:90,seq:9,
+            master:"p1",createdAt:t0,open:true,reveal:false,quizStart:t0-6000};
+  if(DEMO==="quiz"||DEMO==="result"){
+    meta.mode="quiz";meta.phase="quiz";meta.quizStart=(DEMO==="result")?t0-600000:(t0-6000);
+  }
+  S.room={meta:meta,players:players,
+    roles:{p1:"mafia",p2:"citizen",p3:"citizen",p4:"citizen"},
+    chat:{c1:{pid:"p2",name:"سارة",text:"يلا نبدأ",at:t0-9000},c2:{pid:"p1",name:"براء",text:"جاهزين؟",at:t0-8000}},
+    mchat:{m1:{pid:"p1",name:"براء",text:"الضحية كريم الليلة",at:t0-4000}},
+    night:{},votes:{}};
+  S.isMaster=true;
+  document.getElementById("topbar").classList.remove("hide");
+  document.getElementById("top-code").textContent="DEMO";
+  document.getElementById("room-code").textContent="DEMO";
+  if(DEMO==="home"){show("v-home");}
+  else{S.started=true;show("v-game");renderRoom();renderGame();}
+  return;
+}
+
 ensureAuth().then(syncClock).then(function(){
   startLobby();
   if(urlCode&&myName())joinRoom(urlCode,false);
