@@ -599,7 +599,15 @@ function tick(){
   if(m.phase==="lobby"||m.phase==="result"||!m.phaseStart)return;
   if(now()<m.phaseStart+phaseDur(m))return;
   if(!amLeader())return;
-  resolvePhase(m);
+  /* القرار لازم ياخده من نسخة طازة من السيرفر عشان الأصوات/الاختيارات تكون كاملة */
+  fbGet("/rooms/"+S.code).then(function(fresh){
+    if(!fresh||!fresh.meta)return;
+    var mm=fresh.meta;
+    if(mm.phase==="lobby"||mm.phase==="result"||!mm.phaseStart)return;
+    if(now()<mm.phaseStart+phaseDur(mm))return;
+    S.room=fresh;
+    resolvePhase(mm);
+  }).catch(function(){});
 }
 setInterval(tick,1200);
 var lastQKey="";
