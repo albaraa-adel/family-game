@@ -69,6 +69,17 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
 #toast.on{opacity:1;transform:translateY(0)}
 .banner{background:#fff6e4;border:1px solid #f6dfae;color:#8a5a00;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.mrow{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.rtag{background:#e8f7f1;color:var(--teal-d);border-radius:99px;padding:5px 12px;font-size:13px;font-weight:800}
+.rtag.mafia{background:#fdeceb;color:#a12822}
+.rtag.detective{background:#eaf0ff;color:#2c4b9b}
+.rtag.doctor{background:#e9f7ee;color:#1c6b3d}
+.rtag.dead{background:#f1f1f1;color:#888}
+.phasebar{display:flex;justify-content:space-between;align-items:center;background:#fff6e4;border:1px solid #f6dfae;color:#8a5a00;border-radius:12px;padding:8px 12px;font-weight:800;font-size:14px;margin-bottom:8px}
+.bigmsg{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-weight:800;margin:6px 0}
+.mchat{background:#fbf5ff;border:1px solid #e6d8f2;border-radius:12px;padding:8px;margin:8px 0;display:flex;flex-direction:column;gap:5px;max-height:32vh;overflow-y:auto}
+#game-box .opt{margin-top:6px}
 </style>
 </head>
 <body>
@@ -363,8 +374,11 @@ function renderRoom(){
     fbPut("/lobby/"+S.code,{code:S.code,players:ids.length,mode:meta.mode||"mafia",open:meta.open!==false,at:now()}).catch(function(){});
   }
   renderChat();
-  if(meta.phase&&meta.phase!=="lobby"&&!S.started){S.started=true;show("v-game");renderGame();}
-  if(meta.phase==="lobby"&&S.started){S.started=false;show("v-lobby");}
+  if(meta.phase&&meta.phase!=="lobby"){
+    S.started=true;
+    if(document.querySelector(".view.on").id!=="v-game")show("v-game");
+    renderGame();
+  } else if(S.started){S.started=false;show("v-lobby");}
 }
 
 function renderSettings(meta,n){
@@ -408,6 +422,8 @@ function sendMsg(inputId){
   var inp=$(inputId),txt=(inp.value||"").trim().slice(0,200);
   if(!txt)return;
   if(!S.code){toast("مش في غرفة");return;}
+  var mm=S.room&&S.room.meta||{};
+  if(mm.mode==="mafia"&&mm.phase&&mm.phase!=="lobby"&&!isAlive()){toast("انت خارج اللعبة، بتتفرج بس");return;}
   if(txt===S.lastText&&Date.now()-S.lastTextAt<8000){toast("نفس الرسالة اتكررت");return;}
   S.lastText=txt;S.lastTextAt=Date.now();
   inp.value="";
@@ -416,15 +432,290 @@ function sendMsg(inputId){
     .catch(function(e){toast("الرسالة مبعتتش: "+(e&&e.message||""));});
 }
 
-/* ---------- game (placeholder for now) ---------- */
+/* ---------- mafia ---------- */
+var MF={check:null,checkRound:0,lastVote:null};
+function phaseDur(m){
+  if(m.phase==="night")return (m.nightDur||45)*1000;
+  if(m.phase==="morning")return 9000;
+  if(m.phase==="day")return (m.dayDur||90)*1000;
+  if(m.phase==="vote")return 30000;
+  if(m.phase==="runoff")return 20000;
+  return 0;
+}
+function aliveIds(){
+  var pl=(S.room&&S.room.players)||{},out=[];
+  Object.keys(pl).forEach(function(id){if(pl[id]&&pl[id].alive!==false&&online(pl[id]))out.push(id);});
+  return out;
+}
+function amLeader(){
+  var pl=(S.room&&S.room.players)||{},ids=Object.keys(pl).sort(function(a,b){return (pl[a].joinedAt||0)-(pl[b].joinedAt||0);});
+  for(var i=0;i<ids.length;i++){if(online(pl[ids[i]]))return ids[i]===S.pid;}
+  return false;
+}
+function myRole(){var r=(S.room&&S.room.roles)||{};return r[S.pid]||null;}
+function isAlive(){var pl=(S.room&&S.room.players)||{};return pl[S.pid]?pl[S.pid].alive!==false:false;}
+function nameOf(pid){var pl=(S.room&&S.room.players)||{};return pl[pid]?pl[pid].name:"لاعب";}
+function roleName(r){return r==="mafia"?"مافيا":r==="detective"?"محقق":r==="doctor"?"طبيب":r==="citizen"?"مواطن":"؟";}
+
+function startMafia(){
+  if(!S.isMaster)return;
+  var ids=aliveIds();
+  if(ids.length<5){toast("مافيا محتاجة ٥ لاعبين على الأقل");return;}
+  var n=ids.length;
+  var want=(S.room.meta&&S.room.meta.mafiaCount)||Math.max(1,Math.floor(n/3));
+  var mc=Math.min(Math.max(1,want),Math.max(1,n-3));
+  var sh=ids.slice();
+  for(var i=sh.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=sh[i];sh[i]=sh[j];sh[j]=t;}
+  var patch={roles:{},players:{},mchat:null,votes:null,night:null,
+    meta:{phase:"night",phaseStart:Math.round(now()),round:1,seq:1,victim:null,saved:false,out:null,tie:null}};
+  for(var k=0;k<sh.length;k++){
+    var id=sh[k],r="citizen";
+    if(k<mc)r="mafia"; else if(k===mc)r="detective"; else if(k===mc+1)r="doctor";
+    patch.roles[id]=r;patch.players[id]={alive:true};
+  }
+  fbPatch("/rooms/"+S.code,patch).catch(function(e){toast("مش قادر أبدأ: "+(e&&e.message||""));});
+}
+
+function resolvePhase(m){
+  var p="/rooms/"+S.code, r=m.round||1;
+  if(m.phase==="night"){
+    var night=(S.room.night||{})[r]||{},pl=S.room.players||{};
+    var kills={},prot={};
+    Object.keys(night).forEach(function(pid){
+      var t=night[pid];
+      if(!t)return;
+      var role=(S.room.roles||{})[pid];
+      if(role==="mafia")kills[t]=(kills[t]||0)+1;
+      else if(role==="doctor")prot[t]=1;
+    });
+    var victim=null;
+    Object.keys(kills).forEach(function(t){if(!victim||kills[t]>kills[victim])victim=t;});
+    var saved=!!(victim&&prot[victim]);
+    var patch={meta:{phase:"morning",phaseStart:Math.round(now()),victim:saved?null:victim,saved:saved,seq:(m.seq||0)+1}};
+    if(victim&&!saved)patch["players/"+victim]={alive:false};
+    fbPatch(p,patch).catch(function(){});
+    return;
+  }
+  if(m.phase==="morning"){
+    var win=checkWin();
+    if(win){fbPatch(p,{meta:{phase:"result",phaseStart:Math.round(now()),winner:win,seq:(m.seq||0)+1}}).catch(function(){});}
+    else{fbPatch(p,{meta:{phase:"day",phaseStart:Math.round(now()),seq:(m.seq||0)+1}}).catch(function(){});}
+    return;
+  }
+  if(m.phase==="day"){
+    fbPatch(p,{meta:{phase:"vote",phaseStart:Math.round(now()),seq:(m.seq||0)+1,tie:null}}).catch(function(){});
+    return;
+  }
+  if(m.phase==="vote"||m.phase==="runoff"){
+    var votes=(S.room.votes||{})[r]||{};
+    var counts={},cand=m.phase==="runoff"?(m.tie||[]):null;
+    Object.keys(votes).forEach(function(pid){
+      var t=votes[pid];
+      if(!t||t==="abstain")return;
+      if(cand&&cand.indexOf(t)<0)return;
+      if(!S.room.players[t]||S.room.players[t].alive===false)return;
+      counts[t]=(counts[t]||0)+1;
+    });
+    var max=0,top=[];
+    Object.keys(counts).forEach(function(t){if(counts[t]>max){max=counts[t];top=[t];}else if(counts[t]===max)top.push(t);});
+    if(max===0){fbPatch(p,{meta:{phase:"night",phaseStart:Math.round(now()),round:r+1,seq:(m.seq||0)+1,victim:null,saved:false,out:null,tie:null}}).catch(function(){});return;}
+    if(top.length>1){
+      if(m.phase==="vote"){fbPatch(p,{meta:{phase:"runoff",phaseStart:Math.round(now()),tie:top,seq:(m.seq||0)+1}}).catch(function(){});}
+      else{fbPatch(p,{meta:{phase:"night",phaseStart:Math.round(now()),round:r+1,seq:(m.seq||0)+1,victim:null,saved:false,out:null,tie:null}}).catch(function(){});}
+      return;
+    }
+    var outId=top[0];
+    var patch2={meta:{out:outId,seq:(m.seq||0)+1},players:{}};
+    patch2["players/"+outId]={alive:false};
+    var win2=checkWinAfter(outId);
+    if(win2){patch2.meta.phase="result";patch2.meta.winner=win2;patch2.meta.phaseStart=Math.round(now());}
+    else{patch2.meta.phase="night";patch2.meta.round=r+1;patch2.meta.phaseStart=Math.round(now());patch2.meta.victim=null;patch2.meta.saved=false;patch2.meta.tie=null;}
+    fbPatch(p,patch2).catch(function(){});
+    return;
+  }
+}
+function mafiaCountAfter(deadId){
+  var roles=S.room.roles||{},pl=S.room.players||{},mf=0,civ=0;
+  Object.keys(pl).forEach(function(id){
+    if(id===deadId)return;
+    if(pl[id].alive===false)return;
+    if(roles[id]==="mafia")mf++;else civ++;
+  });
+  return {mf:mf,civ:civ};
+}
+function checkWin(){return winFrom(mafiaCountAfter(null));}
+function checkWinAfter(deadId){return winFrom(mafiaCountAfter(deadId));}
+function winFrom(c){
+  if(c.mf<=0)return "citizens";
+  if(c.mf>=c.civ)return "mafia";
+  return null;
+}
+
+function tick(){
+  var r=S.room;if(!r||!r.meta)return;
+  var m=r.meta;
+  if(m.mode!=="mafia")return;
+  if(m.phase==="lobby"||m.phase==="result"||!m.phaseStart)return;
+  if(now()<m.phaseStart+phaseDur(m))return;
+  if(!amLeader())return;
+  resolvePhase(m);
+}
+setInterval(tick,1200);
+setInterval(function(){
+  if(!S.started||!S.room||!S.room.meta)return;
+  var pt=$("ptimer");if(pt)pt.textContent=D(secLeft(S.room.meta))+" ث";
+},1000);
+
+/* ---------- game view ---------- */
+function secLeft(m){var d=phaseDur(m);if(!d)return 0;var s=Math.ceil((m.phaseStart+d-now())/1000);return s>0?s:0;}
+var mchatDraft="",lastGameKey="";
 function renderGame(){
   var r=S.room;if(!r)return;
-  var meta=r.meta||{};
-  $("game-box").innerHTML='<p class="muted">بدأنا! الوضع: '+esc(meta.mode==="mafia"?"مافيا":"مسابقة")+'</p>';
+  var m=r.meta||{},box=$("game-box");
+  var gk=(m.phase||"")+"|"+(m.round||0)+"|"+(m.seq||0)+"|"+Object.keys(r.players||{}).filter(function(id){return (r.players[id]||{}).alive!==false;}).length;
+  var typing=document.activeElement&&document.activeElement.id==="in-mmsg";
+  if(gk===lastGameKey&&typing){var pt=$("ptimer");if(pt)pt.textContent=D(secLeft(m))+" ث";return;}
+  lastGameKey=gk;
+  if(m.mode!=="mafia"){box.innerHTML='<p class="muted">المسابقة هتيجي في التحديث الجاي.</p>';return;}
+  var role=myRole(),alive=isAlive(),html="";
+  var ph=m.phase||"lobby";
+  var players=r.players||{};
+
+  html+='<div class="mrow"><span class="rtag '+role+'">دورك: '+roleName(role)+'</span>';
+  if(!alive)html+='<span class="rtag dead">انت خارج</span>';
+  html+='</div>';
+
+  if(ph==="result"){
+    var w=m.winner;
+    html+='<h3 class="center">'+(w==="mafia"?"المافيا كسبت":"البلد كسب")+'</h3>';
+    html+='<p class="muted center small">'+rolesSummary()+'</p>';
+    if(S.isMaster)html+='<button class="btn" data-act="again">جولة مافيا جديدة</button>';
+    box.innerHTML=html;return;
+  }
+
+  var labels={night:"ليل",morning:"صباح",day:"نهار",vote:"تصويت",runoff:"إعادة تصويت"};
+  html+='<div class="phasebar"><span>'+labels[ph]+' — الجولة '+D(m.round||1)+'</span><span id="ptimer">'+D(secLeft(m))+' ث</span></div>';
+
+  if(ph==="morning"){
+    html+= m.victim? '<p class="bigmsg">خرج من اللعبة: <b>'+esc(nameOf(m.victim))+'</b>'+(m.reveal?' ('+roleName((r.roles||{})[m.victim])+')':'')+'</p>'
+                    : '<p class="bigmsg">الليل كان هادي، محدش خرج.</p>';
+  }
+  if(ph==="night"){
+    if(!alive){html+='<p class="muted center">انت خارج، بتتفرج.</p>';}
+    else if(role==="mafia"){
+      html+='<p class="muted small">المافيا: '+mafiaTeam()+'</p>';
+      html+='<p class="muted small">اختار ضحية الليلة:</p>'+targetList("kill");
+      html+= mchatBox();
+    } else if(role==="doctor"){
+      var lastProt=(r.night||{})[(m.round||1)-1]||{};
+      html+='<p class="muted small">اختار واحد تحميه الليلة:</p>'+targetList("protect");
+    } else if(role==="detective"){
+      html+='<p class="muted small">اختار واحد تفحصه:</p>'+targetList("check");
+      if(MF.check&&MF.checkRound===m.round)html+='<p class="bigmsg">نتيجة الفحص: <b>'+esc(MF.check.name)+'</b> — '+(MF.check.mafia?"مافيا":"مش مافيا")+'</p>';
+    } else {
+      html+='<p class="muted center">الليل… استنى الصبح.</p>';
+    }
+  }
+  if(ph==="day"){
+    html+= alive? '<p class="muted center small">اتكلموا وناقشوا مين المافيا. التصويت بعد شوية.</p>':'<p class="muted center small">انت خارج، بتتفرج على الشات بس.</p>';
+  }
+  if(ph==="vote"||ph==="runoff"){
+    var tie=(m.tie||[]).map(function(id){return esc(nameOf(id));}).join(" / ");
+    if(ph==="runoff")html+='<p class="muted small">إعادة تصويت بين: '+tie+'</p>';
+    if(!alive){html+='<p class="muted center small">انت خارج، مش بتصوّت.</p>';}
+    else{
+      var myVote=((r.votes||{})[m.round||1]||{})[S.pid];
+      html+='<p class="muted small">صوّت لمين يخرج؟'+(myVote?' (صوتك: '+esc(nameOf(myVote))+(myVote==="abstain"?" — امتناع":"")+')':'')+'</p>';
+      html+=voteList(ph==="runoff"?(m.tie||[]):null);
+      html+='<button class="btn ghost small" data-act="abstain">امتنع</button>';
+    }
+  }
+  if(ph==="morning"||ph==="day"||ph==="vote"||ph==="runoff"){
+    html+='<p class="muted small" style="margin-top:6px">اللاعبين: '+aliveNames()+'</p>';
+  }
+  box.innerHTML=html;
 }
+function rolesSummary(){
+  var roles=S.room.roles||{},pl=S.room.players||{},h="";
+  Object.keys(pl).forEach(function(id){h+=esc(pl[id].name)+": "+roleName(roles[id])+" • ";});
+  return h.replace(/ • $/,"");
+}
+function mafiaTeam(){
+  var roles=S.room.roles||{},pl=S.room.players||{},h=[];
+  Object.keys(pl).forEach(function(id){if(roles[id]==="mafia")h.push(esc(pl[id].name)+(id===S.pid?" (انت)":""));});
+  return h.join(" و ");
+}
+function aliveNames(){
+  var pl=S.room.players||{},h=[];
+  Object.keys(pl).forEach(function(id){if(pl[id].alive!==false)h.push(esc(pl[id].name));});
+  return h.join(" • ");
+}
+function targetList(act){
+  var pl=S.room.players||{},roles=S.room.roles||{},h="";
+  Object.keys(pl).forEach(function(id){
+    if(pl[id].alive===false||id===S.pid)return;
+    if(act==="kill"&&roles[id]==="mafia")return;
+    h+='<button class="opt" data-act="'+act+'" data-t="'+esc(id)+'"><span class="idx">›</span><span>'+esc(pl[id].name)+'</span></button>';
+  });
+  return h||'<p class="muted small">مفيش حد متاح.</p>';
+}
+function voteList(only){
+  var pl=S.room.players||{},h="";
+  Object.keys(pl).forEach(function(id){
+    if(pl[id].alive===false||id===S.pid)return;
+    if(only&&only.indexOf(id)<0)return;
+    h+='<button class="opt" data-act="vote" data-t="'+esc(id)+'"><span class="idx">›</span><span>'+esc(pl[id].name)+'</span></button>';
+  });
+  return h;
+}
+function mchatBox(){
+  var mc=S.room.mchat||{},keys=Object.keys(mc).sort(),h='<div class="mchat"><div class="h3">شات المافيا (ليلكم بس)</div>';
+  keys.slice(-30).forEach(function(k){var x=mc[k];h+='<div class="msg"><span class="who">'+esc(x.name)+'</span>'+esc(x.text)+'</div>';});
+  h+='</div><div class="sendrow"><input id="in-mmsg" maxlength="200" placeholder="كلام المافيا…" value="'+esc(mchatDraft)+'"><button class="btn small" data-act="mchat">إرسال</button></div>';
+  return h;
+}
+function sendMafiaChat(){
+  var inp=$("in-mmsg");if(!inp)return;
+  var txt=(inp.value||"").trim().slice(0,200);if(!txt)return;
+  inp.value="";mchatDraft="";
+  var id=String(Math.round(now())).padStart(13,"0")+"_"+S.pid;
+  fbPut("/rooms/"+S.code+"/mchat/"+id,{pid:S.pid,name:S.name,text:txt,at:Math.round(now())}).catch(function(){toast("مبعتتش");});
+}
+function myNightTarget(){
+  var m=S.room.meta||{},n=(S.room.night||{})[m.round||1]||{};
+  return n[S.pid]||null;
+}
+function doNight(target){
+  var m=S.room.meta||{};
+  fbPut("/rooms/"+S.code+"/night/"+(m.round||1)+"/"+S.pid,target).catch(function(){toast("مش قادر أسجل اختيارك");});
+  if(myRole()==="detective"){
+    var roles=S.room.roles||{};
+    MF.check={name:nameOf(target),mafia:roles[target]==="mafia"};
+    MF.checkRound=m.round||1;
+    renderGame();
+  }
+}
+function doVote(target){
+  var m=S.room.meta||{};
+  if(target===S.pid)return;
+  fbPut("/rooms/"+S.code+"/votes/"+(m.round||1)+"/"+S.pid,target).catch(function(){toast("التصويت مبعتش");});
+}
+$("game-box").addEventListener("input",function(e){if(e.target&&e.target.id==="in-mmsg")mchatDraft=e.target.value;});
+$("game-box").onclick=function(e){
+  var b=e.target.closest("[data-act]");if(!b)return;
+  var act=b.dataset.act;
+  if(act==="kill"||act==="protect"||act==="check"){doNight(b.dataset.t);}
+  else if(act==="vote"){doVote(b.dataset.t);}
+  else if(act==="abstain"){doVote("abstain");}
+  else if(act==="mchat"){sendMafiaChat();}
+  else if(act==="again"&&S.isMaster){fbPatch("/rooms/"+S.code,{roles:null,mchat:null,votes:null,night:null,meta:{phase:"lobby",phaseStart:null,round:0,victim:null,saved:false,out:null,tie:null,winner:null}}).catch(function(){});}
+};
+
 function startGame(){
   if(!S.isMaster)return;
-  fbPatch("/rooms/"+S.code+"/meta",{phase:"play",startedAt:now()}).catch(function(){});
+  var mode=(S.room.meta&&S.room.meta.mode)||"mafia";
+  if(mode==="mafia")startMafia();
+  else{fbPatch("/rooms/"+S.code+"/meta",{phase:"quiz",startedAt:Math.round(now())}).catch(function(){});}
 }
 
 /* ---------- events ---------- */
