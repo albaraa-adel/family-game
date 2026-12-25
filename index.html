@@ -211,10 +211,11 @@ Sub.prototype.start=function(){
   try{
     var es=new EventSource(this.url());this.es=es;
     es.addEventListener("put",function(e){self.fails=0;try{var d=JSON.parse(e.data);self.cb(d.data);}catch(err){}});
-    es.addEventListener("patch",function(){self.fails=0;self.cb(self.last);});
+    es.addEventListener("patch",function(){self.fails=0;self.reload();});
     es.onerror=function(){self.fails++;if(self.fails>2){self.stopEs();self.poll();}};
   }catch(e){this.poll();}
 };
+Sub.prototype.reload=function(){var self=this;fbGet(this.path).then(function(d){self.cb(d);}).catch(function(){});};
 Sub.prototype.stopEs=function(){if(this.es){try{this.es.close();}catch(e){}this.es=null;}};
 Sub.prototype.poll=function(){
   var self=this;if(!this.alive)return;
@@ -280,7 +281,7 @@ function joinRoom(code,create){
     S.code=code;S.room=room;
     var p={name:name,joinedAt:now(),score:0,online:true,lastSeen:now()};
     return fbPut(path+"/players/"+S.pid,p).then(function(){
-      history.replaceState(null,"","?r="+code);
+      history.replaceState(null,"",location.pathname+"?r="+code+(TABM?("&t="+TABM[1]):""));
       enterRoom();
     });
   }).catch(function(e){toast("مشكلة في الاتصال، جرب تاني");});
@@ -291,17 +292,21 @@ function enterRoom(){
   $("room-code").textContent=S.code;
   $("in-msg").value="";
   show("v-lobby");
+  if(S.room)renderRoom();
   if(S.roomSub)S.roomSub.stop();
-  S.roomSub=new Sub("/rooms/"+S.code,function(r){
-    if(r===null){leaveLocal();toast("الغرفة اتقفلت");return;}
-    S.room=r;renderRoom();
-  });
+  S.roomSub=new Sub("/rooms/"+S.code,roomCb);
   if(S.hb)clearInterval(S.hb);
   S.hb=setInterval(function(){
     if(!S.code)return;
     fbPatch("/rooms/"+S.code+"/players/"+S.pid,{lastSeen:now(),online:true}).catch(function(){});
   },9000);
 }
+function roomCb(r){
+  if(r===null){leaveLocal();toast("الغرفة اتقفلت");return;}
+  if(!r||typeof r!=="object"||(!r.meta&&!r.players)){refetchRoom();return;}
+  S.room=r;renderRoom();
+}
+function refetchRoom(){if(!S.code)return;fbGet("/rooms/"+S.code).then(roomCb).catch(function(){});}
 function leaveLocal(){
   if(S.roomSub){S.roomSub.stop();S.roomSub=null;}
   if(S.hb){clearInterval(S.hb);S.hb=null;}
