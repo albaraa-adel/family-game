@@ -221,7 +221,14 @@ Sub.prototype.start=function(){
   if(!window.EventSource){this.poll();return;}
   try{
     var es=new EventSource(this.url());this.es=es;
-    es.addEventListener("put",function(e){self.fails=0;try{var d=JSON.parse(e.data);self.cb(d.data);}catch(err){}});
+    es.addEventListener("put",function(e){
+      self.fails=0;
+      try{
+        var d=JSON.parse(e.data);
+        if(d.path&&d.path!=="/"){self.reload();return;}
+        self.cb(d.data);
+      }catch(err){}
+    });
     es.addEventListener("patch",function(){self.fails=0;self.reload();});
     es.onerror=function(){self.fails++;if(self.fails>2){self.stopEs();self.poll();}};
   }catch(e){this.poll();}
@@ -259,10 +266,16 @@ function lobbyRender(list){
   $("lobby-count").textContent=D(n);
   $("lobby-list").innerHTML=html||'<p class="muted small">مفيش غرف مفتوحة دلوقتي. اعمل غرفة وابعت اللينك لأصحابك.</p>';
 }
+var lobbyTimer=null;
 function startLobby(){
-  if(S.lobbySub)return;
-  S.lobbySub=new Sub("/lobby",function(d){lobbyRender(d);});
+  if(lobbyTimer)return;
+  var load=function(){
+    fbGet("/lobby").then(function(d){lobbyRender(d);}).catch(function(){})
+      .then(function(){lobbyTimer=setTimeout(load,5000);});
+  };
+  load();
 }
+function stopLobby(){if(lobbyTimer){clearTimeout(lobbyTimer);lobbyTimer=null;}}
 
 /* ---------- room ---------- */
 function genCode(){
