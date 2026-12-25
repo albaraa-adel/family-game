@@ -1101,7 +1101,7 @@ if(DEMO){
   document.getElementById("top-code").textContent="DEMO";
   document.getElementById("room-code").textContent="DEMO";
   if(DEMO==="home"){show("v-home");}
-  else if(DEMO==="chat"){show("v-lobby");renderRoom();}
+  else if(DEMO==="chat"){S.room.meta.phase="lobby";S.started=false;show("v-lobby");renderRoom();}
   else if(DEMO==="rules"){show("v-rules");}
   else{S.started=true;show("v-game");renderRoom();renderGame();}
   return;
