@@ -151,6 +151,7 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
       </div>
     </div>
     <button class="btn warn" id="btn-leave">اخرج من الغرفة</button>
+    <button class="btn warn" id="btn-close" style="display:none">اقفل الغرفة للكل</button>
   </section>
 
   <section id="v-game" class="view">
@@ -403,6 +404,7 @@ function renderRoom(){
   var need=meta.mode==="mafia"?5:1;
   $("btn-start").disabled=!canStart||ids.length<need;
   $("btn-start").style.display=S.isMaster?"":"none";
+  var cb=$("btn-close");if(cb)cb.style.display=S.isMaster?"":"none";
   $("start-hint").textContent=S.isMaster
     ? (ids.length<need?("محتاج "+D(need)+" لاعبين على الأقل"):"لما تضغط ابدأ، كل اللاعبين هيشوفوا اللعبة")
     : "الماستر هو اللي بيبدأ اللعبة";
@@ -670,7 +672,8 @@ function renderQuiz(m){
   if(st.phase==="wait"){box.innerHTML='<p class="muted center">استعد…</p>';return;}
   if(st.phase==="done"){box.innerHTML=quizResult(m);return;}
   var it=quizItems()[st.i],ans=(r.answers||{})[st.i]||{},mine=ans[S.pid],score=(r.players[S.pid]||{}).score||0;
-  var h='<div class="phasebar"><span>'+(it.kind==="d"?"تحدي":"سؤال")+" "+D(st.i+1)+"/"+D(quizItems().length)+'</span><span>'+D(Math.ceil(st.left/1000))+' ث</span></div>';
+  var rnd=st.i<8?1:(st.i<16?2:3),inRnd=(st.i%8)+1;
+  var h='<div class="phasebar"><span>الجولة '+D(rnd)+' — '+(it.kind==="d"?"تحدي ":"سؤال ")+D(inRnd)+"/"+D(8)+'</span><span>'+D(Math.ceil(st.left/1000))+' ث</span></div>';
   h+='<p class="qtext">'+esc(it.q)+'</p>';
   if(it.kind==="q"){
     var order=it.order;
@@ -948,6 +951,12 @@ $("btn-send").onclick=function(){sendMsg("in-msg");};
 $("btn-send2").onclick=function(){sendMsg("in-msg2");};
 $("in-msg").onkeydown=function(e){if(e.key==="Enter")sendMsg("in-msg");};
 $("in-msg2").onkeydown=function(e){if(e.key==="Enter")sendMsg("in-msg2");};
+$("btn-close").onclick=function(){
+  if(!S.isMaster||!S.code)return;
+  if(!confirm("تقفل الغرفة؟ كل اللاعبين هيخرجوا."))return;
+  var c=S.code;
+  Promise.all([fbDel("/lobby/"+c),fbDel("/rooms/"+c)]).then(function(){toast("الغرفة اتقفلت");leaveLocal();}).catch(function(){toast("مش قادر أقفل");});
+};
 $("btn-leave").onclick=function(){
   if(!S.code){leaveLocal();return;}
   var c=S.code;
