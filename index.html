@@ -58,7 +58,7 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:4px;gap:4px}
 .seg button{flex:1;border:0;background:transparent;font:inherit;font-weight:800;font-size:14px;padding:10px;border-radius:9px;color:var(--muted);cursor:pointer}
 .seg button.on{background:#fff;color:var(--teal-d);box-shadow:0 2px 6px rgba(0,0,0,.07)}
-.chat{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto;padding:2px}
+.chat{display:flex;flex-direction:column;gap:6px;max-height:38vh;overflow-y:auto;padding:2px;overscroll-behavior:contain}
 .msg{background:var(--soft);border-radius:12px;padding:7px 10px;font-size:14px;max-width:92%;align-self:flex-start;position:relative;word-break:break-word}
 .msg.me{background:#e8f7f1;align-self:flex-end}
 .msg .who{font-size:11px;font-weight:800;color:var(--teal-d);display:block}
@@ -130,6 +130,7 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
         <button class="btn small" id="btn-join">دخول</button>
       </div>
       <button class="btn ghost" id="btn-create">اعمل غرفة جديدة</button>
+      <button class="btn ghost" id="btn-rules-home">القواعد — إزاي نلعب؟</button>
     </div>
     <div class="card">
       <div class="h3">غرف مفتوحة <span class="pill" id="lobby-count">٠</span></div>
@@ -168,6 +169,7 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
         <button class="btn small" id="btn-send">إرسال</button>
       </div>
     </div>
+    <button class="btn ghost" id="btn-rules-room">القواعد</button>
     <button class="btn warn" id="btn-leave">اخرج من الغرفة</button>
     <button class="btn warn" id="btn-close" style="display:none">اقفل الغرفة للكل</button>
   </section>
@@ -182,6 +184,30 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
         <button class="btn small" id="btn-send2">إرسال</button>
       </div>
     </div>
+  </section>
+
+  <section id="v-rules" class="view">
+    <div class="card">
+      <h2 style="font-size:20px">قواعد مافيا</h2>
+      <p class="muted small">من ٥ لـ١٢ لاعب. الأدوار: مافيا (١ لكل ٣ لاعبين)، محقق، طبيب، والباقي مواطنين.</p>
+      <p class="muted small"><b>الليل:</b> المافيا تتفق على ضحية في شاتها الخاص، الطبيب يحمي واحد (مش نفس الشخص مرتين ورا بعض)، والمحقق يفحص واحد ويعرف لو مافيا (النتيجة له لوحده).</p>
+      <p class="muted small"><b>الصباح:</b> إعلان اللي خرج من غير كشف دوره، ولو الضحية كانت محمية يطلع «الليل كان هادي».</p>
+      <p class="muted small"><b>النهار:</b> نقاش في الشات العام، وبعده تصويت. الأكثر أصوات يخرج، والتعادل يعيد التصويت بين المتعادلين، وتعادل تاني يعني محدش يخرج. ممنوع تصوّت لنفسك، والامتناع مسموح.</p>
+      <p class="muted small"><b>اللي يخرج</b> يتفرج على الشات العام بس، ومش يكتب ولا يصوّت.</p>
+      <p class="muted small"><b>الفوز:</b> البلد تكسب لما كل المافيا تخرج، والمافيا تكسب لما عددها يساوي أو يزيد عن عدد الباقي.</p>
+    </div>
+    <div class="card">
+      <h2 style="font-size:20px">قواعد المسابقة</h2>
+      <p class="muted small">٣ جولات × ٨ أسئلة: معرفة عامة، تحديات بين اللاعبين، وجولة سرعة.</p>
+      <p class="muted small">١٥ ثانية للسؤال (٢٥ للتحدي)، والإجابة الصح بتاخد نقط + بونص سرعة حسب الوقت الباقي. جولة السرعة نقطها مضاعفة.</p>
+      <p class="muted small">في الآخر ترتيب نهائي، وكارت عقاب عشوائي لآخر واحد.</p>
+    </div>
+    <div class="card">
+      <h2 style="font-size:20px">الغرفة</h2>
+      <p class="muted small">كود ٤ حروف، واللينك نفسه بيشيل الكود فأي حد يفتحه يدخل. الماستر يطرد ويقفل الغرفة، ولو خرج الصلاحية بتروح لأقدم لاعب موجود.</p>
+      <p class="muted small">مفيش تسجيل ولا إيميل ولا بيانات شخصية، والغرفة بتتمسح بعد ساعة من آخر نشاط.</p>
+    </div>
+    <button class="btn ghost" id="rules-back">رجوع</button>
   </section>
 </div>
 <div id="toast"></div>
@@ -984,6 +1010,13 @@ $("btn-start").onclick=startGame;
 $("btn-send").onclick=function(){sendMsg("in-msg");};
 $("btn-send2").onclick=function(){sendMsg("in-msg2");};
 $("in-msg").onkeydown=function(e){if(e.key==="Enter")sendMsg("in-msg");};
+["in-msg","in-msg2"].forEach(function(id){
+  var el=$(id);if(!el)return;
+  el.addEventListener("focus",function(){setTimeout(function(){try{el.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){}},350);});
+});
+$("game-box").addEventListener("focusin",function(e){
+  if(e.target&&e.target.id==="in-mmsg"){setTimeout(function(){try{e.target.scrollIntoView({block:"center",behavior:"smooth"});}catch(err){}},350);}
+});
 $("in-msg2").onkeydown=function(e){if(e.key==="Enter")sendMsg("in-msg2");};
 function closeRoom(){
   if(!S.isMaster||!S.code)return;
@@ -992,6 +1025,11 @@ function closeRoom(){
   Promise.all([fbDel("/lobby/"+c),fbDel("/rooms/"+c)]).then(function(){toast("الغرفة اتقفلت");leaveLocal();}).catch(function(){toast("مش قادر أقفل");});
 }
 $("btn-close").onclick=closeRoom;
+var rulesFrom="v-home";
+function openRules(from){rulesFrom=from;show("v-rules");}
+$("btn-rules-home").onclick=function(){openRules("v-home");};
+$("btn-rules-room").onclick=function(){openRules("v-lobby");};
+$("rules-back").onclick=function(){show(rulesFrom);};
 $("btn-close2").onclick=closeRoom;
 $("btn-leave").onclick=function(){
   if(!S.code){leaveLocal();return;}
