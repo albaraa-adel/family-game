@@ -302,6 +302,7 @@ function enterRoom(){
   },9000);
 }
 function roomCb(r){
+  if(window.__dbg)window.__dbg.log.push({t:Date.now(),kind:r===null?"null":typeof r,keys:(r&&typeof r==="object")?Object.keys(r).join(","):"",code:S.code});
   if(r===null){leaveLocal();toast("الغرفة اتقفلت");return;}
   if(!r||typeof r!=="object"||(!r.meta&&!r.players)){refetchRoom();return;}
   S.room=r;renderRoom();
@@ -406,11 +407,13 @@ function renderChat(){
 function sendMsg(inputId){
   var inp=$(inputId),txt=(inp.value||"").trim().slice(0,200);
   if(!txt)return;
+  if(!S.code){toast("مش في غرفة");return;}
   if(txt===S.lastText&&Date.now()-S.lastTextAt<8000){toast("نفس الرسالة اتكررت");return;}
   S.lastText=txt;S.lastTextAt=Date.now();
   inp.value="";
-  var id=String(now()).padStart(13,"0")+"_"+S.pid;
-  fbPut("/rooms/"+S.code+"/chat/"+id,{pid:S.pid,name:S.name,text:txt,at:now()}).catch(function(){toast("الرسالة مبعتتش");});
+  var id=String(Math.round(now())).padStart(13,"0")+"_"+S.pid;
+  fbPut("/rooms/"+S.code+"/chat/"+id,{pid:S.pid,name:S.name,text:txt,at:Math.round(now())})
+    .catch(function(e){toast("الرسالة مبعتتش: "+(e&&e.message||""));});
 }
 
 /* ---------- game (placeholder for now) ---------- */
@@ -496,6 +499,7 @@ $("chat").onclick=function(e){
 $("btn-back").onclick=function(){ if(S.code){toast("لو عايز تخرج اضغط «اخرج من الغرفة»");} };
 
 /* ---------- boot ---------- */
+window.__dbg={log:[],get code(){return S.code;},get room(){return S.room;}};
 S.pid=myPid();
 $("in-name").value=myName();
 var urlCode=(location.search.match(/[?&]r=([A-Za-z0-9]{4})/)||[])[1];
