@@ -1086,9 +1086,14 @@ if(DEMO){
   if(DEMO==="quiz"||DEMO==="result"){
     meta.mode="quiz";meta.phase="quiz";meta.quizStart=(DEMO==="result")?t0-600000:(t0-6000);
   }
+  var demoChat={};
+  if(DEMO==="chat"){
+    var txts=["يلا نبدأ","مين المافيا في رأيكم؟","أنا مش مافيا والله","طيب استنوا التصويت","نور شكلها مش مافيا","محمود ساكت ليه؟","أنا بحلل بس","الليل كان هادي","طب نرشح مين؟","أنا شاكك في كريم","وأنا في سارة","خلاص نصوت","واحد واحد بالراحة","مين معايا؟","أنا معاك","أنا مش موافق","طيب امتنع","التصويت بدأ","صوتك لمين؟","لسه بفكر","يلا بينا","الوقت بيخلص","خلصت","مبروك للبلد","جولة جديدة","مين مات؟","محدش","الليل كان هادي تاني","ده محقق جامد","يلا الجولة اللي بعدها"];
+    for(var i=0;i<txts.length;i++){demoChat["c"+i]={pid:(i%2?"p2":"p1"),name:(i%2?"سارة":"براء"),text:txts[i],at:t0-(60000-i*1500)};}
+  }
   S.room={meta:meta,players:players,
     roles:{p1:"mafia",p2:"citizen",p3:"citizen",p4:"citizen"},
-    chat:{c1:{pid:"p2",name:"سارة",text:"يلا نبدأ",at:t0-9000},c2:{pid:"p1",name:"براء",text:"جاهزين؟",at:t0-8000}},
+    chat:(DEMO==="chat")?demoChat:{c1:{pid:"p2",name:"سارة",text:"يلا نبدأ",at:t0-9000},c2:{pid:"p1",name:"براء",text:"جاهزين؟",at:t0-8000}},
     mchat:{m1:{pid:"p1",name:"براء",text:"الضحية كريم الليلة",at:t0-4000}},
     night:{},votes:{}};
   S.isMaster=true;
@@ -1096,6 +1101,8 @@ if(DEMO){
   document.getElementById("top-code").textContent="DEMO";
   document.getElementById("room-code").textContent="DEMO";
   if(DEMO==="home"){show("v-home");}
+  else if(DEMO==="chat"){show("v-lobby");renderRoom();}
+  else if(DEMO==="rules"){show("v-rules");}
   else{S.started=true;show("v-game");renderRoom();renderGame();}
   return;
 }
