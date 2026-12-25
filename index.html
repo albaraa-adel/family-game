@@ -224,6 +224,10 @@ function setMeta(patch){
   Object.keys(patch).forEach(function(k){m[k]=patch[k];});
   return fbPut("/rooms/"+S.code+"/meta",m);
 }
+function setField(pid,field,val){
+  if(!S.code)return Promise.resolve();
+  return fbPut("/rooms/"+S.code+"/players/"+pid+"/"+field,val);
+}
 function setPlayer(pid,patch){
   if(!S.code)return Promise.resolve();
   var cur=(S.room&&S.room.players&&S.room.players[pid])||{};
@@ -341,7 +345,8 @@ function enterRoom(){
   if(S.hb)clearInterval(S.hb);
   S.hb=setInterval(function(){
     if(!S.code)return;
-    setPlayer(S.pid,{lastSeen:Math.round(now()),online:true}).catch(function(){});
+    setField(S.pid,"lastSeen",Math.round(now())).catch(function(){});
+    setField(S.pid,"online",true).catch(function(){});
   },9000);
 }
 function roomCb(r){
@@ -503,7 +508,7 @@ function startMafia(){
     var id=sh[k],rr="citizen";
     if(k<mc)rr="mafia"; else if(k===mc)rr="detective"; else if(k===mc+1)rr="doctor";
     jobs.push(fbPut(p+"/roles/"+id,rr));
-    jobs.push(setPlayer(id,{alive:true,score:0}));
+    jobs.push(setField(id,"alive",true));jobs.push(setField(id,"score",0));
   }
   Promise.all(jobs).then(function(){
     return setMeta({phase:"night",phaseStart:Math.round(now()),round:1,seq:1,victim:null,saved:false,out:null,tie:null,winner:null});
@@ -526,7 +531,7 @@ function resolvePhase(m){
     Object.keys(kills).forEach(function(t){if(!victim||kills[t]>kills[victim])victim=t;});
     var saved=!!(victim&&prot[victim]);
     var jobs=[];
-    if(victim&&!saved)jobs.push(setPlayer(victim,{alive:false}));
+    if(victim&&!saved)jobs.push(setField(victim,"alive",false));
     jobs.push(setMeta({phase:"morning",phaseStart:Math.round(now()),victim:saved?null:victim,saved:saved,seq:(m.seq||0)+1}));
     Promise.all(jobs).catch(function(){});
     return;
@@ -564,7 +569,7 @@ function resolvePhase(m){
     var nm={out:outId,seq:(m.seq||0)+1};
     if(win2){nm.phase="result";nm.winner=win2;nm.phaseStart=Math.round(now());}
     else{nm.phase="night";nm.round=r+1;nm.phaseStart=Math.round(now());nm.victim=null;nm.saved=false;nm.tie=null;}
-    Promise.all([setPlayer(outId,{alive:false}),setMeta(nm)]).catch(function(){});
+    Promise.all([setField(outId,"alive",false),setMeta(nm)]).catch(function(){});
     return;
   }
 }
@@ -665,7 +670,7 @@ function renderQuiz(m){
   if(st.phase==="wait"){box.innerHTML='<p class="muted center">استعد…</p>';return;}
   if(st.phase==="done"){box.innerHTML=quizResult(m);return;}
   var it=quizItems()[st.i],ans=(r.answers||{})[st.i]||{},mine=ans[S.pid],score=(r.players[S.pid]||{}).score||0;
-  var h='<div class="phasebar"><span>'+(it.kind==="d"?"تحدي":"سؤال")+" "+(st.i+1)+"/"+quizItems().length+'</span><span>'+D(Math.ceil(st.left/1000))+' ث</span></div>';
+  var h='<div class="phasebar"><span>'+(it.kind==="d"?"تحدي":"سؤال")+" "+D(st.i+1)+"/"+D(quizItems().length)+'</span><span>'+D(Math.ceil(st.left/1000))+' ث</span></div>';
   h+='<p class="qtext">'+esc(it.q)+'</p>';
   if(it.kind==="q"){
     var order=it.order;
@@ -724,7 +729,7 @@ function answerQuiz(i,choice){
   var gain=ok?it.base+Math.round(it.base*(left/(it.limit*1000))):0;
   var cur=(S.room.players[S.pid]||{}).score||0;
   fbPut("/rooms/"+S.code+"/answers/"+i+"/"+S.pid,{c:choice,at:Math.round(now())}).catch(function(){});
-  if(gain)setPlayer(S.pid,{score:cur+gain}).catch(function(){});
+  if(gain)setField(S.pid,"score",cur+gain).catch(function(){});
 }
 function answerDare(i,done){
   var st=quizState(S.room.meta||{});
@@ -733,7 +738,7 @@ function answerDare(i,done){
   if(ans)return;
   var cur=(S.room.players[S.pid]||{}).score||0;
   fbPut("/rooms/"+S.code+"/answers/"+i+"/"+S.pid,{d:done?1:0,at:Math.round(now())}).catch(function(){});
-  if(done)setPlayer(S.pid,{score:cur+20}).catch(function(){});
+  if(done)setField(S.pid,"score",cur+20).catch(function(){});
 }
 
 /* ---------- game view ---------- */
@@ -777,7 +782,6 @@ function renderGame(){
       html+='<p class="muted small">اختار ضحية الليلة:</p>'+targetList("kill");
       html+= mchatBox();
     } else if(role==="doctor"){
-      var lastProt=(r.night||{})[(m.round||1)-1]||{};
       html+='<p class="muted small">اختار واحد تحميه الليلة:</p>'+targetList("protect");
     } else if(role==="detective"){
       html+='<p class="muted small">اختار واحد تفحصه:</p>'+targetList("check");
@@ -822,9 +826,12 @@ function aliveNames(){
 }
 function targetList(act){
   var pl=S.room.players||{},roles=S.room.roles||{},h="";
+  var mm=S.room.meta||{};
+  var lastProt=((S.room.night||{})[((mm.round||1)-1)]||{})[S.pid];
   Object.keys(pl).forEach(function(id){
     if(pl[id].alive===false||id===S.pid)return;
     if(act==="kill"&&roles[id]==="mafia")return;
+    if(act==="protect"&&id===lastProt)return;
     h+='<button class="opt" data-act="'+act+'" data-t="'+esc(id)+'"><span class="idx">›</span><span>'+esc(pl[id].name)+'</span></button>';
   });
   return h||'<p class="muted small">مفيش حد متاح.</p>';
@@ -882,7 +889,7 @@ $("game-box").onclick=function(e){
   else if(act==="dare"){answerDare(+b.dataset.i,b.dataset.d==="1");}
   else if(act==="qagain"&&S.isMaster){
     var pl=S.room.players||{},jobs=[fbDel("/rooms/"+S.code+"/answers")];
-    Object.keys(pl).forEach(function(id){jobs.push(setPlayer(id,{score:0,punish:PUNISH[Math.floor(Math.random()*PUNISH.length)]}));});
+    Object.keys(pl).forEach(function(id){jobs.push(setField(id,"score",0));jobs.push(setField(id,"punish",PUNISH[Math.floor(Math.random()*PUNISH.length)]));});
     Promise.all(jobs).then(function(){return setMeta({quizStart:Math.round(now()),phase:"quiz"});}).catch(function(){});
   }
   else if(act==="again"&&S.isMaster){
@@ -899,7 +906,7 @@ function startGame(){
   if(mode==="mafia")startMafia();
   else{
     var pl=S.room.players||{},jobs=[fbDel("/rooms/"+S.code+"/answers")];
-    Object.keys(pl).forEach(function(id){jobs.push(setPlayer(id,{score:0,punish:PUNISH[Math.floor(Math.random()*PUNISH.length)]}));});
+    Object.keys(pl).forEach(function(id){jobs.push(setField(id,"score",0));jobs.push(setField(id,"punish",PUNISH[Math.floor(Math.random()*PUNISH.length)]));});
     Promise.all(jobs).then(function(){return setMeta({phase:"quiz",quizStart:Math.round(now())});}).catch(function(){});
   }
 }
