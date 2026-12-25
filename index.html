@@ -110,6 +110,7 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
     <button id="btn-back" title="رجوع">←</button>
     <div id="top-title">لعبة العيلة</div>
     <div id="top-code"></div>
+    <button id="btn-close2" title="اقفل الغرفة" style="display:none;border:0;background:#fdeceb;color:#a12822;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer">اقفل</button>
   </div>
 
   <section id="v-home" class="view on">
@@ -429,6 +430,7 @@ function renderRoom(){
   $("btn-start").disabled=!canStart||ids.length<need;
   $("btn-start").style.display=S.isMaster?"":"none";
   var cb=$("btn-close");if(cb)cb.style.display=S.isMaster?"":"none";
+  var cb2=$("btn-close2");if(cb2)cb2.style.display=S.isMaster?"":"none";
   $("start-hint").textContent=S.isMaster
     ? (ids.length<need?("محتاج "+D(need)+" لاعبين على الأقل"):"لما تضغط ابدأ، كل اللاعبين هيشوفوا اللعبة")
     : "الماستر هو اللي بيبدأ اللعبة";
@@ -983,12 +985,14 @@ $("btn-send").onclick=function(){sendMsg("in-msg");};
 $("btn-send2").onclick=function(){sendMsg("in-msg2");};
 $("in-msg").onkeydown=function(e){if(e.key==="Enter")sendMsg("in-msg");};
 $("in-msg2").onkeydown=function(e){if(e.key==="Enter")sendMsg("in-msg2");};
-$("btn-close").onclick=function(){
+function closeRoom(){
   if(!S.isMaster||!S.code)return;
   if(!confirm("تقفل الغرفة؟ كل اللاعبين هيخرجوا."))return;
   var c=S.code;
   Promise.all([fbDel("/lobby/"+c),fbDel("/rooms/"+c)]).then(function(){toast("الغرفة اتقفلت");leaveLocal();}).catch(function(){toast("مش قادر أقفل");});
-};
+}
+$("btn-close").onclick=closeRoom;
+$("btn-close2").onclick=closeRoom;
 $("btn-leave").onclick=function(){
   if(!S.code){leaveLocal();return;}
   var c=S.code;
