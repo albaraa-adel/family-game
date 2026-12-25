@@ -80,6 +80,11 @@ input:focus,textarea:focus{outline:none;border-color:#9ad7c8}
 .bigmsg{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-weight:800;margin:6px 0}
 .mchat{background:#fbf5ff;border:1px solid #e6d8f2;border-radius:12px;padding:8px;margin:8px 0;display:flex;flex-direction:column;gap:5px;max-height:32vh;overflow-y:auto}
 #game-box .opt{margin-top:6px}
+
+.lb{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.lbrow{display:flex;gap:8px;align-items:center;background:var(--soft);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700}
+.lbrow .nm{flex:1}
+#game-box .qtext{font-size:18px;font-weight:800;margin:2px 0 8px}
 </style>
 </head>
 <body>
@@ -574,10 +579,146 @@ function tick(){
   resolvePhase(m);
 }
 setInterval(tick,1200);
+var lastQKey="";
 setInterval(function(){
   if(!S.started||!S.room||!S.room.meta)return;
-  var pt=$("ptimer");if(pt)pt.textContent=D(secLeft(S.room.meta))+" ث";
+  var m=S.room.meta;
+  if(m.mode==="mafia"){var pt=$("ptimer");if(pt)pt.textContent=D(secLeft(m))+" ث";return;}
+  var st=quizState(m);
+  var k=(st.phase||"")+"|"+(st.i==null?"":st.i);
+  if(k!==lastQKey){lastQKey=k;renderGame();}
 },1000);
+
+/* ---------- quiz ---------- */
+var QZ={items:null};
+var PUNISH=["اعمل أحلى ضحكة عندك ١٠ ثواني.","قول «أنا بطل اللعبة» بصوت عالي ٣ مرات.","الباقي يختارولك لقب وتستخدمه لحد آخر الليلة.","اعمل ٥ قفزات وانت بتعد بصوت عالي.","امدح كل واحد في الغرفة بجملة.","اتكلم بلهجة تانية لحد دورك الجاي.","اعمل وش مبتسم ٣٠ ثانية من غير ما تضحك.","قول ٣ حاجات بتحبها في اللي قاعد جنبك.","اعمل ٣ لفّات حول نفسك وسلّم على الكل.","ارسم وش في ٣٠ ثانية والباقي يخمنوا مين.","قول أسماء ٥ أكلات بحرف الميم.","قلّد ٣ أصوات: باب، خطاوي، وموبايل بيرن.","اشرح أكتر حاجة بتضحكك في ٣٠ ثانية.","سلّم على كل واحد وكأنك سفير رسمي."];
+function quizItems(){
+  if(QZ.items)return QZ.items;
+  var R1=[
+   {q:"عاصمة مصر هي؟",a:["القاهرة","الإسكندرية","أسوان","بورسعيد"],c:0},
+   {q:"كام يوم في السنة الميلادية؟",a:["٣٦٥ يوم","٣٦٠ يوم","٣٥٠ يوم","٣٧٠ يوم"],c:0},
+   {q:"إيه أكبر محيط في العالم؟",a:["المحيط الهادي","الأطلسي","الهندي","المتجمد"],c:0},
+   {q:"كام حرف في اللغة العربية؟",a:["٢٨ حرف","٢٦ حرف","٢٩ حرف","٣٠ حرف"],c:0},
+   {q:"الحيوان اللي بيتلقب بـ«سفينة الصحراء»؟",a:["الجمل","الحصان","الفيل","الغزال"],c:0},
+   {q:"النهر اللي بيعدّي من وسط القاهرة؟",a:["النيل","الفرات","دجلة","الأردن"],c:0},
+   {q:"كام لون في قوس قزح؟",a:["سبعة","خمسة","ستة","تمانية"],c:0},
+   {q:"إيه أسرع حيوان على الأرض؟",a:["الفهد","الأسد","الحصان","الغزال"],c:0}];
+  var R2=[
+   {q:"قلّد صوت حيوان من غير ما تقول اسمه، وخلي الباقي يخمنوه."},
+   {q:"مثّل مهنة من غير كلام خالص، والباقي يخمنوا."},
+   {q:"امدح اللي قاعد على يمينك بجملتين من قلبك."},
+   {q:"قول ٥ أسماء أولاد بتبدأ بحرف الميم."},
+   {q:"اشرح عمل كوباية شاي كأنك بتشرح لطفل عنده ٥ سنين."},
+   {q:"اتكلم ٢٠ ثانية عن يومك بلهجة غير لهجتك."},
+   {q:"اعمل ٣ حركات رياضية بسيطة والباقي يقلدوك."},
+   {q:"قول أسماء ٥ أكلات بتبدأ بحرف الميم."}];
+  var R3=[
+   {q:"٧ + ٨ = كام؟",a:["١٥","١٤","١٦","١٣"],c:0},
+   {q:"إيه عكس كلمة «طويل»؟",a:["قصير","كبير","واسع","عالي"],c:0},
+   {q:"إيه عاصمة السعودية؟",a:["الرياض","جدة","مكة","الدمام"],c:0},
+   {q:"كام ثانية في الدقيقة؟",a:["٦٠","٣٠","٩٠","١٢٠"],c:0},
+   {q:"٣ × ٤ = كام؟",a:["١٢","٩","١٥","١٦"],c:0},
+   {q:"أول شهر في السنة الهجرية؟",a:["محرم","رمضان","شعبان","رجب"],c:0},
+   {q:"كام حرف في كلمة «مدرسة»؟",a:["٥","٤","٦","٧"],c:0},
+   {q:"كام يوم في الأسبوع؟",a:["٧","٦","٨","٥"],c:0}];
+  var out=[];
+  R1.forEach(function(x){out.push({kind:"q",limit:15,base:10,q:x.q,a:x.a,c:x.c});});
+  R2.forEach(function(x){out.push({kind:"d",limit:25,base:20,q:x.q});});
+  R3.forEach(function(x){out.push({kind:"q",limit:15,base:15,q:x.q,a:x.a,c:x.c});});
+  QZ.items=out;return out;
+}
+var REVEAL=4000;
+function quizTL(){
+  var items=quizItems(),off=[],t=0;
+  items.forEach(function(it){off.push(t);t+=it.limit*1000+REVEAL;});
+  return {items:items,off:off,total:t};
+}
+function quizState(m){
+  var tl=quizTL(),el=now()-(m.quizStart||0);
+  if(!m.quizStart||el<0)return {phase:"wait"};
+  if(el>=tl.total)return {phase:"done"};
+  for(var i=0;i<tl.items.length;i++){
+    var st=tl.off[i],en=st+tl.items[i].limit*1000;
+    if(el<en)return {phase:"q",i:i,left:en-el};
+    if(el<en+REVEAL)return {phase:"reveal",i:i,left:en+REVEAL-el};
+  }
+  return {phase:"done"};
+}
+function renderQuiz(m){
+  var box=$("game-box"),st=quizState(m),r=S.room;
+  if(st.phase==="wait"){box.innerHTML='<p class="muted center">استعد…</p>';return;}
+  if(st.phase==="done"){box.innerHTML=quizResult(m);return;}
+  var it=quizItems()[st.i],ans=(r.answers||{})[st.i]||{},mine=ans[S.pid],score=(r.players[S.pid]||{}).score||0;
+  var h='<div class="phasebar"><span>'+(it.kind==="d"?"تحدي":"سؤال")+" "+(st.i+1)+"/"+quizItems().length+'</span><span>'+D(Math.ceil(st.left/1000))+' ث</span></div>';
+  h+='<p class="qtext">'+esc(it.q)+'</p>';
+  if(it.kind==="q"){
+    var order=it.order;
+    if(!order){order=it.a.map(function(_,k){return k;});for(var z=order.length-1;z>0;z--){var j=Math.floor(Math.random()*(z+1));var t=order[z];order[z]=order[j];order[j]=t;}it.order=order;}
+    if(st.phase==="reveal"){
+      for(var k=0;k<order.length;k++){
+        var ok=order[k]===it.c,bad=mine&&mine.c===order[k]&&!ok;
+        h+='<div class="opt '+(ok?"good":bad?"bad":"dim")+'"><span class="idx">'+D(k+1)+'</span><span>'+esc(it.a[order[k]])+'</span></div>';
+      }
+      h+='<p class="muted small">الإجابة الصح: '+esc(it.a[it.c])+'</p>';
+    }else{
+      for(var k2=0;k2<order.length;k2++){
+        var sel=mine&&mine.c===order[k2];
+        h+='<button class="opt'+(sel?" good":"")+'" data-act="ans" data-i="'+st.i+'" data-c="'+order[k2]+'"'+(mine?" disabled":"")+'><span class="idx">'+D(k2+1)+'</span><span>'+esc(it.a[order[k2]])+'</span></button>';
+      }
+    }
+  }else{
+    if(st.phase==="reveal"){
+      h+='<p class="bigmsg">'+(mine&&mine.d?"تمام، عملت التحدي":"التحدي فات")+'</p>';
+    }else if(mine){
+      h+='<p class="bigmsg">'+(mine.d?"سجلت إنك عملت التحدي ✓":"سجلت إنك فوّت")+'</p>';
+    }else{
+      h+='<button class="opt" data-act="dare" data-i="'+st.i+'" data-d="1"><span class="idx">✓</span><span>عملت التحدي — خد ٢٠ نقطة</span></button>';
+      h+='<button class="opt" data-act="dare" data-i="'+st.i+'" data-d="0"><span class="idx">↷</span><span>فوّت التحدي</span></button>';
+    }
+  }
+  h+='<p class="muted small" style="margin-top:8px">نقطتك: '+D(score)+'</p>';
+  h+=leaderboard(r);
+  box.innerHTML=h;
+}
+function leaderboard(r){
+  var pl=r.players||{},ids=Object.keys(pl).sort(function(a,b){return (pl[b].score||0)-(pl[a].score||0);});
+  var h='<div class="lb">';
+  ids.slice(0,6).forEach(function(id,i){h+='<div class="lbrow"><span>'+D(i+1)+'</span><span class="nm">'+esc(pl[id].name)+'</span><span>'+D(pl[id].score||0)+'</span></div>';});
+  return h+'</div>';
+}
+function quizResult(m){
+  var pl=S.room.players||{},ids=Object.keys(pl).sort(function(a,b){return (pl[b].score||0)-(pl[a].score||0);});
+  var h='<h3 class="center">النتيجة النهائية</h3><div class="lb">';
+  ids.forEach(function(id,i){h+='<div class="lbrow"><span>'+D(i+1)+'</span><span class="nm">'+esc(pl[id].name)+'</span><span>'+D(pl[id].score||0)+' نقطة</span></div>';});
+  h+='</div>';
+  if(ids.length>1){
+    var loser=pl[ids[ids.length-1]];
+    var card=loser.punish||PUNISH[0];
+    h+='<div class="pcard"><p class="lbl">كارت عقاب للخاسر</p><p class="who">'+esc(loser.name)+'</p><p class="txt">'+esc(card)+'</p></div>';
+  }
+  if(S.isMaster)h+='<button class="btn" data-act="qagain">العب تاني</button>';
+  return h;
+}
+function answerQuiz(i,choice){
+  var it=quizItems()[i],st=quizState(S.room.meta||{});
+  if(st.phase!=="q"||st.i!==i)return;
+  var ans=((S.room.answers||{})[i]||{})[S.pid];
+  if(ans)return;
+  var left=st.left,ok=choice===it.c;
+  var gain=ok?it.base+Math.round(it.base*(left/(it.limit*1000))):0;
+  var cur=(S.room.players[S.pid]||{}).score||0;
+  fbPut("/rooms/"+S.code+"/answers/"+i+"/"+S.pid,{c:choice,at:Math.round(now())}).catch(function(){});
+  if(gain)fbPatch("/rooms/"+S.code+"/players/"+S.pid,{score:cur+gain}).catch(function(){});
+}
+function answerDare(i,done){
+  var st=quizState(S.room.meta||{});
+  if(st.phase!=="q"||st.i!==i)return;
+  var ans=((S.room.answers||{})[i]||{})[S.pid];
+  if(ans)return;
+  var cur=(S.room.players[S.pid]||{}).score||0;
+  fbPut("/rooms/"+S.code+"/answers/"+i+"/"+S.pid,{d:done?1:0,at:Math.round(now())}).catch(function(){});
+  if(done)fbPatch("/rooms/"+S.code+"/players/"+S.pid,{score:cur+20}).catch(function(){});
+}
 
 /* ---------- game view ---------- */
 function secLeft(m){var d=phaseDur(m);if(!d)return 0;var s=Math.ceil((m.phaseStart+d-now())/1000);return s>0?s:0;}
@@ -589,7 +730,7 @@ function renderGame(){
   var typing=document.activeElement&&document.activeElement.id==="in-mmsg";
   if(gk===lastGameKey&&typing){var pt=$("ptimer");if(pt)pt.textContent=D(secLeft(m))+" ث";return;}
   lastGameKey=gk;
-  if(m.mode!=="mafia"){box.innerHTML='<p class="muted">المسابقة هتيجي في التحديث الجاي.</p>';return;}
+  if(m.mode!=="mafia"){renderQuiz(m);return;}
   var role=myRole(),alive=isAlive(),html="";
   var ph=m.phase||"lobby";
   var players=r.players||{};
@@ -721,6 +862,13 @@ $("game-box").onclick=function(e){
   else if(act==="vote"){doVote(b.dataset.t);}
   else if(act==="abstain"){doVote("abstain");}
   else if(act==="mchat"){sendMafiaChat();}
+  else if(act==="ans"){answerQuiz(+b.dataset.i,+b.dataset.c);}
+  else if(act==="dare"){answerDare(+b.dataset.i,b.dataset.d==="1");}
+  else if(act==="qagain"&&S.isMaster){
+    var pl=S.room.players||{},patch={answers:null,meta:{quizStart:Math.round(now()),phase:"quiz"}};
+    Object.keys(pl).forEach(function(id){patch["players/"+id]={score:0,punish:PUNISH[Math.floor(Math.random()*PUNISH.length)]};});
+    fbPatch("/rooms/"+S.code,patch).catch(function(){});
+  }
   else if(act==="again"&&S.isMaster){fbPatch("/rooms/"+S.code,{roles:null,mchat:null,votes:null,night:null,meta:{phase:"lobby",phaseStart:null,round:0,victim:null,saved:false,out:null,tie:null,winner:null}}).catch(function(){});}
 };
 
@@ -728,7 +876,11 @@ function startGame(){
   if(!S.isMaster)return;
   var mode=(S.room.meta&&S.room.meta.mode)||"mafia";
   if(mode==="mafia")startMafia();
-  else{fbPatch("/rooms/"+S.code+"/meta",{phase:"quiz",startedAt:Math.round(now())}).catch(function(){});}
+  else{
+    var pl=S.room.players||{},patch={answers:null,meta:{phase:"quiz",quizStart:Math.round(now())}};
+    Object.keys(pl).forEach(function(id){patch["players/"+id]={score:0,punish:PUNISH[Math.floor(Math.random()*PUNISH.length)]};});
+    fbPatch("/rooms/"+S.code,patch).catch(function(){});
+  }
 }
 
 /* ---------- events ---------- */
